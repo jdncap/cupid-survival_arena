@@ -149,6 +149,7 @@ if kind == "boss" then
   enemies[#enemies + 1] = e
 end
 
+
 function love.load()
   w, h = love.graphics.getDimensions()
   makeWalls()
@@ -163,25 +164,23 @@ end
 function love.draw()
   love.graphics.clear(0.08, 0.09, 0.14)
 
-  
   love.graphics.setColor(0.13, 0.15, 0.22)
   for gx = 0, w, 40 do love.graphics.line(gx, 0, gx, h) end
   for gy = 0, h, 40 do love.graphics.line(0, gy, w, gy) end
 
-  
   for _, wall in ipairs(walls) do
     love.graphics.setColor(0.20, 0.24, 0.35)
     love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h, 4, 4)
     love.graphics.setColor(0.32, 0.40, 0.58)
     love.graphics.rectangle("line", wall.x, wall.y, wall.w, wall.h, 4, 4)
   end
-
   
   love.graphics.setColor(0.22, 0.78, 1)
   love.graphics.rectangle("fill", p.x, p.y, p.w, p.h, 5, 5)
   love.graphics.setColor(1, 1, 1)
   love.graphics.rectangle("line", p.x, p.y, p.w, p.h, 5, 5)
 end
+
 
 local ebullets, pickups, trails, hazards = {}, {}, {}, {}
 local combo, comboTimer, hitstop, runCoins = 0, 0, 0, 0
@@ -198,6 +197,8 @@ local meta = {
   hasBurst = false,
   hasOrb = false,
 }
+
+
 local shopBtn = { x = 300, y = 410, w = 200, h = 44 }
 local mapBtn  = { x = 300, y = 466, w = 200, h = 40 }
 local backBtn = { x = 28,  y = 24,  w = 110, h = 38 }
@@ -239,6 +240,8 @@ local maps = {
   { name = "Cross Bunker",    sx = 0.25, sy = 0.5 },
   { name = "Reactor Ring",    sx = 0.5, sy = 0.8 },
 }
+
+
 local function buildMap(id)
   hazards = {}
   if id == 1 then
@@ -269,6 +272,8 @@ local function buildMap(id)
       x = w * 0.5, y = h * 0.5, r = 82,
       phase = "idle", t = 3.2
     }
+
+    
   end
 end
 local function spawnPickup(x, y)
@@ -303,6 +308,8 @@ local m = maps[mapId]
     orbs = meta.hasOrb and 1 or 0,
     orbAng = 0,
   }
+
+  
 state = "playing"
   stopTimers()
 spawnTimer = cupid.every(1.35, function()
@@ -323,6 +330,7 @@ bossTimer = cupid.every(35, function()
     end)
 banner("WAVE 1 - " .. m.name:upper())
 end
+
 
 local function openLevelUp()
   state = "levelup"
@@ -353,6 +361,7 @@ local function pickUpgrade(c)
   elseif c.id == "orb" then
     p.orbs = math.min(4, p.orbs + 1)
   end
+  
 popup(p.x + 12, p.y - 8, c.name .. "!", { 0.35, 0.95, 0.72 })
   state = "playing"
 end
@@ -364,6 +373,8 @@ local function cardBox(i)
     y = h / 2 - ch / 2 + 20 + ui.cardY,
     w = cw, h = ch
   }
+
+  
 end
 local function fireVolley(px, py, ang, count, spread, spd, life, dmg)
   for i = 1, count do
@@ -408,6 +419,7 @@ if meta.weapon == "shotgun" then
     playSfx("shoot", 0.95 + love.math.random() * 0.12)
   end
 end
+
 
 local function spawnEnemy(kind)
   if state ~= "playing" then return end
@@ -471,6 +483,134 @@ if kind == "boss" then
   end
 enemies[#enemies + 1] = e
 end
+
+local function hurtPlayer(px, py)
+  if p.hurt > 0 then return end
+  p.hp = p.hp - 1
+  p.hurt = 1.0
+  combo = 0
+  hitstop = 0.05
+  shake = math.max(shake, 0.22)
+  shakeMag = math.max(shakeMag, 8)
+  boom(px, py, { 1, 0.25, 0.3 }, 14, 180)
+  popup(px, py - 12, "-1 HP", { 1, 0.3, 0.35 })
+  playSfx("hurt")
+if p.hp <= 0 then
+    stopTimers()
+    meta.coins = meta.coins + runCoins
+    saveMeta()
+    saveBest()
+    state = "gameover"
+  end
+end
+local function killEnemy(e, index)
+  local ex, ey = e.x + e.w / 2, e.y + e.h / 2
+  combo = combo + 1
+  comboTimer = 3.0
+  local mult = 1 + math.floor(combo / 5) * 0.25
+  local gained = math.floor(e.pts * mult)
+  score = score + gained
+local coinGain = (e.kind == "boss" and 25 or (e.kind == "tank" and 3 or 1)) + meta.greedLvl
+  runCoins = runCoins + coinGain
+popup(ex, ey, "+" .. gained, { 1, 0.92, 0.45 })
+  boom(ex, ey, e.col, e.kind == "boss" and 24 or 10, 170)
+if e.kind == "boss" then
+    hitstop = 0.06
+    shake = math.max(shake, 0.3)
+    shakeMag = math.max(shakeMag, 8)
+    spawnPickup(ex, ey)
+  elseif love.math.random() < 0.11 then
+    spawnPickup(ex, ey)
+  end
+if e.kind == "split" then
+    for k = -1, 1, 2 do
+      enemies[#enemies + 1] = {
+        kind = "mini", x = e.x + k * 12, y = e.y,
+        w = 13, h = 13, hp = 1, maxHp = 1,
+        spd = 148 + wave * 4, xp = 1, pts = 12,
+        col = { 1, 0.95, 0.5 }, flash = 0.08
+      }
+    end
+  end
+local drops = e.kind == "boss" and 6 or 1
+  for _ = 1, drops do
+    gems[#gems + 1] = {
+      x = ex + love.math.random(-12, 12),
+      y = ey + love.math.random(-12, 12),
+      r = 6,
+      val = math.max(1, math.floor(e.xp / drops))
+    }
+  end
+  table.remove(enemies, index)
+end
+
+local shopItems = {
+  {
+    id = "shotgun", name = "Shotgun", desc = "Wide spread, short range",
+    cost = function() return 60 end,
+    owned = function() return meta.hasShotgun end,
+    label = function() return meta.weapon == "shotgun" and "EQUIPPED" or (meta.hasShotgun and "EQUIP" or "60c") end,
+    buy = function() meta.hasShotgun = true; meta.weapon = "shotgun" end,
+    equip = function() meta.weapon = (meta.weapon == "shotgun") and "pulse" or "shotgun" end
+  },
+  },
+  {
+    id = "spd", name = "Thrusters", desc = "+15 Base Move Speed",
+    cost = function() return 25 + meta.spdLvl * 20 end,
+    owned = function() return meta.spdLvl >= 5 end,
+    label = function() return "Lv " .. meta.spdLvl .. "/5" end,
+    buy = function() meta.spdLvl = meta.spdLvl + 1 end
+  },
+  {
+    id = "dmg", name = "Plasma Core", desc = "+1 Starting Damage",
+    cost = function() return 40 + meta.dmgLvl * 35 end,
+    owned = function() return meta.dmgLvl >= 3 end,
+    label = function() return "Lv " .. meta.dmgLvl .. "/3" end,
+    buy = function() meta.dmgLvl = meta.dmgLvl + 1 end
+  },
+{
+    id = "greed", name = "Coin Magnet", desc = "+1 Coin Per Kill",
+    cost = function() return 30 + meta.greedLvl * 25 end,
+    owned = function() return meta.greedLvl >= 4 end,
+    label = function() return "Lv " .. meta.greedLvl .. "/4" end,
+    buy = function() meta.greedLvl = meta.greedLvl + 1 end
+  },
+  {
+  id = "burst", name = "Burst Rifle", desc = "3-shot rapid volley",
+  cost = function() return 80 end,
+  owned = function() return meta.hasBurst end,
+  label = function() return meta.weapon == "burst" and "EQUIPPED" or (meta.hasBurst and "EQUIP" or "80c") end,
+    buy = function() meta.hasBurst = true; meta.weapon = "burst" end,
+    equip = function() meta.weapon = (meta.weapon == "burst") and "pulse" or "burst" end
+},
+  {
+    id = "orb", name = "Starter Drone", desc = "Begin run with 1 orb",
+    cost = function() return 90 end,
+    owned = function() return meta.hasOrb end,
+    label = function() return meta.hasOrb and "ACTIVE" or "90c" end,
+    buy = function() meta.hasOrb = true end
+}
+
+local function shopCardRect(i)
+  local cols = 4
+  local cw, ch, gap = 165, 130, 16
+  local row = math.floor((i - 1) / cols)
+  local col = (i - 1) % cols
+  local rowCount = (row == 0) and 4 or (#shopItems - 4)
+  local startX = (w - (rowCount * cw + (rowCount - 1) * gap)) / 2
+  return {
+    x = startX + col * (cw + gap),
+    y = 145 + row * (ch + 20) + (ui.shopY or 0),
+    w = cw, h = ch
+}
+end
+local function openShop()
+  state = "shop"
+  ui.shopY = 140
+  cupid.tween(ui, 0.35, { shopY = 0 }, "outBack")
+end
+
+
 
 
 
