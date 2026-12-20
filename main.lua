@@ -103,19 +103,16 @@ local function saveBest()
     cupid.save("best_wave", bestWave)
   end
 end
+
 local function spawnEnemy(kind)
   if state ~= "playing" then return end
-local side = love.math.random(1, 4)
-  local x, y = "tab"
+  local side = love.math.random(1, 4)
+  local x, y
   if side == 1 then x, y = love.math.random(40, w - 40), 34
   elseif side == 2 then x, y = love.math.random(40, w - 40), h - 54
   elseif side == 3 then x, y = 34, love.math.random(40, h - 40)
   else x, y = w - 54, love.math.random(40, h - 40) end
-
-  
 local e = { x = x, y = y, flash = 0, kind = kind }
-
-  
 if kind == "boss" then
     e.w, e.h = 42, 42
     e.hp = 18 + wave * 6
@@ -123,6 +120,7 @@ if kind == "boss" then
     e.spd = 62 + wave * 3
     e.xp, e.pts = 8, 250
     e.col = { 0.96, 0.25, 0.42 }
+    e.shootCd = 2.8
     banner("BOSS INCOMING!")
   elseif kind == "tank" then
     e.w, e.h = 28, 28
@@ -137,6 +135,27 @@ if kind == "boss" then
     e.spd = 135 + wave * 5
     e.xp, e.pts = 1, 20
     e.col = { 1, 0.62, 0.18 }
+  elseif kind == "shooter" then
+    e.w, e.h = 22, 22
+    e.hp = 3 + math.floor(wave * 0.5)
+    e.maxHp = e.hp
+    e.spd = 65 + wave * 2
+    e.xp, e.pts = 2, 35
+    e.col = { 0.25, 0.85, 0.45 }
+    e.shootCd = 1.6
+  elseif kind == "split" then
+    e.w, e.h = 26, 26
+    e.hp = 4 + math.floor(wave * 0.6)
+    e.maxHp = e.hp
+    e.spd = 72 + wave * 2
+    e.xp, e.pts = 2, 45
+    e.col = { 0.95, 0.85, 0.25 }
+  elseif kind == "mini" then
+    e.w, e.h = 13, 13
+    e.hp, e.maxHp = 1, 1
+    e.spd = 148 + wave * 4
+    e.xp, e.pts = 1, 12
+    e.col = { 1, 0.95, 0.5 }
   else
     e.w, e.h = 20, 20
     e.hp = 2 + math.floor(wave * 0.4)
@@ -145,10 +164,8 @@ if kind == "boss" then
     e.xp, e.pts = 1, 15
     e.col = { 0.98, 0.32, 0.36 }
   end
-
-  enemies[#enemies + 1] = e
+enemies[#enemies + 1] = e
 end
-
 
 function love.load()
   w, h = love.graphics.getDimensions()
@@ -544,7 +561,7 @@ local drops = e.kind == "boss" and 6 or 1
   table.remove(enemies, index)
 end
 
-local shopItems = {
+local shopItems = 
   {
     id = "shotgun", name = "Shotgun", desc = "Wide spread, short range",
     cost = function() return 60 end,
@@ -552,7 +569,6 @@ local shopItems = {
     label = function() return meta.weapon == "shotgun" and "EQUIPPED" or (meta.hasShotgun and "EQUIP" or "60c") end,
     buy = function() meta.hasShotgun = true; meta.weapon = "shotgun" end,
     equip = function() meta.weapon = (meta.weapon == "shotgun") and "pulse" or "shotgun" end
-  },
   },
   {
     id = "spd", name = "Thrusters", desc = "+15 Base Move Speed",
@@ -568,7 +584,7 @@ local shopItems = {
     label = function() return "Lv " .. meta.dmgLvl .. "/3" end,
     buy = function() meta.dmgLvl = meta.dmgLvl + 1 end
   },
-{
+  {
     id = "greed", name = "Coin Magnet", desc = "+1 Coin Per Kill",
     cost = function() return 30 + meta.greedLvl * 25 end,
     owned = function() return meta.greedLvl >= 4 end,
@@ -849,6 +865,7 @@ for i = #trails, 1, -1 do
 end
 
 
+
 local function drawWorld()
   love.graphics.clear(0.08, 0.09, 0.14)
   love.graphics.setColor(0.13, 0.15, 0.22)
@@ -936,7 +953,141 @@ for _, s in ipairs(sparks) do
   love.graphics.pop()
 end
 
+local function layoutButtons()
+  playBtn.x = w / 2 - playBtn.w / 2
+  shopBtn.x = w / 2 - shopBtn.w / 2
+  mapBtn.x  = w / 2 - mapBtn.w / 2
+  retryBtn.x = w / 2 - retryBtn.w / 2
+  overShopBtn.x = w / 2 - overShopBtn.w / 2
+end
+function love.load()
+  w, h = love.graphics.getDimensions()
+  loadMeta()
+  buildMap(mapId)
+  layoutButtons()
+cupid.input.bind("dash", { "space", "lshift", "rshift", "pad:a" })
+  cupid.input.bind("shoot", { "z", "mouse:1", "pad:x" })
+  cupid.input.bind("pause", { "escape", "p", "pad:start" })
+  cupid.input.bind("go", { "return", "space", "pad:a" })
+  cupid.input.bind("pick1", "1")
+  cupid.input.bind("pick2", "2")
+  cupid.input.bind("pick3", "3")
+bestScore = cupid.load("best_score", 0)
+  bestTime = cupid.load("best_time", 0)
+  bestWave = cupid.load("best_wave", 1)
+sfx.shoot   = trySound("sfx/shoot.wav")
+  sfx.hit     = trySound("sfx/hit.wav")
+  sfx.dash    = trySound("sfx/dash.wav")
+  sfx.hurt    = trySound("sfx/hurt.wav")
+  sfx.levelup = trySound("sfx/levelup.wav")
+ui.shopY = 0
+  cupid.tween(ui, 0.7, { titleY = 105 }, "outBack")
+end
+function love.resize(nw, nh)
+  w, h = nw, nh
+  buildMap(mapId)
+  layoutButtons()
+end
+function love.mousepressed(x, y, btn)
+  if btn ~= 1 then return end
+if state == "title" then
+    if cupid.pointInside(playBtn, x, y) then startRun()
+    elseif cupid.pointInside(shopBtn, x, y) then openShop()
+    elseif cupid.pointInside(mapBtn, x, y) then
+      mapId = (mapId % #maps) + 1
+      buildMap(mapId)
+    end
+  elseif state == "shop" then
+    if cupid.pointInside(backBtn, x, y) then
+      state = "title"
+      return
+    end
+    for i, item in ipairs(shopItems) do
+      if cupid.pointInside(shopCardRect(i), x, y) then
+        if item.owned() then
+          if item.equip then item.equip(); saveMeta() end
+        else
+          local price = item.cost()
+          if meta.coins >= price then
+            meta.coins = meta.coins - price
+            item.buy()
+            saveMeta()
+            playSfx("levelup")
+          end
+        end
+        return
+      end
+    end
+  elseif state == "gameover" then
+    if cupid.pointInside(retryBtn, x, y) then startRun()
+    elseif cupid.pointInside(overShopBtn, x, y) then openShop() end
+  elseif state == "levelup" then
+    for i = 1, #choices do
+      if cupid.pointInside(cardBox(i), x, y) then
+        pickUpgrade(choices[i])
+        return
+      end
+    end
+  end
+end
+function love.update(dt)
+  cupid.update(dt)
+if state == "title" or state == "gameover" then
+    if cupid.input.pressed("go") then startRun() end
+    return
+  end
+  if state == "shop" then
+    if cupid.input.pressed("pause") then state = "title" end
+    return
+  end
+  if state == "levelup" then
+    if cupid.input.pressed("pick1") then pickUpgrade(choices[1]) end
+    if cupid.input.pressed("pick2") then pickUpgrade(choices[2]) end
+    if cupid.input.pressed("pick3") then pickUpgrade(choices[3]) end
+    return
+  end
+  if cupid.input.pressed("pause") then
+    state = (state == "playing") and "paused" or "playing"
+    return
+  end
+  if state == "paused" then return end
+updatePlaying(dt)
+end
+function love.draw()
+  drawWorld()
+end
 
+
+local function drawHUD()
+  if state ~= "title" and state ~= "shop" and p.hp then
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.print(("SCORE: %d   WAVE: %d   TIME: %ds   COINS: +%d"):format(score, wave, math.floor(timer), runCoins), 28, 24)
+    for i = 1, p.maxHp do
+      love.graphics.setColor(i <= p.hp and {0.98, 0.30, 0.42} or {0.25, 0.25, 0.32})
+      love.graphics.rectangle("fill", 28 + (i - 1) * 20, 46, 15, 10, 2, 2)
+    end
+    local xpPct = clamp(p.xp / p.need, 0, 1)
+    love.graphics.setColor(0.18, 0.20, 0.28)
+    love.graphics.rectangle("fill", 28, 64, 180, 7, 3, 3)
+    love.graphics.setColor(0.25, 0.95, 0.72)
+    love.graphics.rectangle("fill", 28, 64, 180 * xpPct, 7, 3, 3)
+if combo >= 3 then
+      love.graphics.setColor(1, 0.85, 0.3)
+      love.graphics.print("COMBO x" .. combo, 220, 46)
+    end
+local ready = p.dashCd <= 0
+    love.graphics.setColor(ready and {0.3, 0.9, 1} or {0.5, 0.55, 0.65})
+    love.graphics.print(ready and "DASH [SPACE]: READY" or ("DASH: %.1fs"):format(p.dashCd), w - 180, 24)
+  end
+if ui.bannerA > 0.01 then
+    love.graphics.setColor(1, 0.92, 0.4, ui.bannerA)
+    love.graphics.printf(ui.banner, 0, 96, w, "center")
+  end
+end
+function love.draw()
+  drawWorld()
+  drawHUD()
+end
 
 
 
