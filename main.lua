@@ -611,7 +611,330 @@ local function openShop()
 end
 
 
+local function updatePlaying(dt)
+  if hitstop > 0 then
+    hitstop = math.max(0, hitstop - dt)
+    return
+  end
+timer = timer + dt
+  local newWave = 1 + math.floor(timer / 20)
+  if newWave > wave then
+    wave = newWave
+    banner("WAVE " .. wave)
+  end
+if shake > 0 then shake = math.max(0, shake - dt) end
+  if comboTimer > 0 then
+    comboTimer = comboTimer - dt
+    if comboTimer <= 0 then combo = 0 end
+  end
+local ix = cupid.input.axis("left", "right")
+  local iy = cupid.input.axis("up", "down")
+  local l = math.sqrt(ix * ix + iy * iy)
+  if l > 0 then
+    ix, iy = ix / l, iy / l
+    p.lx, p.ly = ix, iy
+  end
+p.dashCd = math.max(0, p.dashCd - dt)
+  p.hurt = math.max(0, p.hurt - dt)
+  p.frenzy = math.max(0, p.frenzy - dt)
+  p.orbAng = p.orbAng + dt * 3.8
+if cupid.input.pressed("dash") and p.dashCd <= 0 then
+    p.dashLeft = 0.14
+    p.dashCd = p.dashMax
+    p.hurt = math.max(p.hurt, 0.22)
+    p.dvx, p.dvy = p.lx * 560, p.ly * 560
+    boom(p.x + 12, p.y + 12, { 0.3, 0.9, 1 }, 8, 100)
+    playSfx("dash")
+  end
+local dx, dy
+  if p.dashLeft > 0 then
+    p.dashLeft = p.dashLeft - dt
+    dx, dy = p.dvx * dt, p.dvy * dt
+    trails[#trails + 1] = { x = p.x, y = p.y, w = p.w, h = p.h, a = 0.55 }
+  else
+    dx, dy = ix * p.spd * dt, iy * p.spd * dt
+  end
+  cupid.move(p, dx, dy, walls)
+local rateScale = (meta.weapon == "shotgun") and 1.35 or ((meta.weapon == "burst") and 1.45 or 1.0)
+  if p.frenzy > 0 then rateScale = rateScale * 0.55 end
+  p.cd = p.cd - dt
+  if p.cd <= 0 then
+    shoot()
+    p.cd = p.rate * rateScale
+  end
+local px, py = p.x + p.w / 2, p.y + p.h / 2
+for _, hz in ipairs(hazards) do
+    hz.t = hz.t - dt
+    if hz.t <= 0 then
+      if hz.phase == "idle" then hz.phase, hz.t = "warn", 1.2
+      elseif hz.phase == "warn" then hz.phase, hz.t = "active", 0.9; shake = 0.2; shakeMag = 5
+      else hz.phase, hz.t = "idle", 3.5 end
+    end
+    if hz.phase == "active" then
+      if dist(px, py, hz.x, hz.y) < hz.r then
+        hurtPlayer(px, py)
+        if state ~= "playing" then return end
+      end
+      for j = #enemies, 1, -1 do
+        local e = enemies[j]
+        if dist(e.x + e.w / 2, e.y + e.h / 2, hz.x, hz.y) < hz.r then
+          e.hp = e.hp - 12 * dt
+          e.flash = 0.06
+          if e.hp <= 0 then killEnemy(e, j) end
+        end
+      end
+    end
+  end
+for i = #bullets, 1, -1 do
+    local b = bullets[i]
+    b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
+    b.life = b.life - dt
+local kill = b.life <= 0
+    if not kill then
+      for _, wall in ipairs(walls) do
+        if cupid.pointInside(wall, b.x, b.y) then
+          boom(b.x, b.y, { 1, 0.95, 0.4 }, 4, 80)
+          kill = true
+          break
+        end
+      end
+    end
+if not kill then
+      for j = #enemies, 1, -1 do
+        local e = enemies[j]
+        local ex, ey = e.x + e.w / 2, e.y + e.h / 2
+        if cupid.circlesOverlap(b.x, b.y, b.r, ex, ey, e.w * 0.52) then
+          e.hp = e.hp - b.dmg
+          e.flash = 0.08
+          boom(b.x, b.y, e.col, 5, 110)
+          playSfx("hit", 0.9 + love.math.random() * 0.2)
+          kill = true
+          if e.hp <= 0 then killEnemy(e, j) end
+          break
+        end
+      end
+    end
+    if kill then table.remove(bullets, i) end
+  end
+for i = #ebullets, 1, -1 do
+    local b = ebullets[i]
+    b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
+    b.life = b.life - dt
+    local kill = b.life <= 0
+    if not kill then
+      for _, wall in ipairs(walls) do
+        if cupid.pointInside(wall, b.x, b.y) then kill = true; break end
+      end
+    end
+    if not kill and cupid.circlesOverlap(b.x, b.y, b.r, px, py, p.w * 0.45) then
+      kill = true
+      hurtPlayer(px, py)
+      if state ~= "playing" then return end
+    end
+    if kill then table.remove(ebullets, i) end
+  end
+if p.orbs > 0 then
+    for k = 1, p.orbs do
+      local a = p.orbAng + (k - 1) * (math.pi * 2 / p.orbs)
+      local ox, oy = px + math.cos(a) * 52, py + math.sin(a) * 52
+      for j = #enemies, 1, -1 do
+        local e = enemies[j]
+        local ex, ey = e.x + e.w / 2, e.y + e.h / 2
+        if (e.orbCd or 0) <= 0 and cupid.circlesOverlap(ox, oy, 8, ex, ey, e.w * 0.5) then
+          e.hp = e.hp - p.dmg
+          e.orbCd = 0.35
+          e.flash = 0.08
+          boom(ox, oy, { 0.3, 0.95, 1 }, 4, 90)
+          if e.hp <= 0 then killEnemy(e, j) end
+        end
+      end
+    end
+  end
+for _, e in ipairs(enemies) do
+    e.flash = math.max(0, e.flash - dt)
+    if e.orbCd and e.orbCd > 0 then e.orbCd = e.orbCd - dt end
+    local ex, ey = e.x + e.w / 2, e.y + e.h / 2
+    local d = dist(ex, ey, px, py)
+if e.kind == "shooter" then
+      if d > 190 then
+        cupid.move(e, (px - ex) / d * e.spd * dt, (py - ey) / d * e.spd * dt, walls)
+      elseif d < 120 and d > 1 then
+        cupid.move(e, -(px - ex) / d * e.spd * 0.6 * dt, -(py - ey) / d * e.spd * 0.6 * dt, walls)
+      end
+      e.shootCd = (e.shootCd or 2) - dt
+      if e.shootCd <= 0 then
+        e.shootCd = 2.1
+        local a = math.atan2(py - ey, px - ex)
+        ebullets[#ebullets + 1] = {
+          x = ex, y = ey, vx = math.cos(a) * 210, vy = math.sin(a) * 210, r = 5, life = 3.2
+        }
+      end
+    else
+      if d > 1 then
+        cupid.move(e, (px - ex) / d * e.spd * dt, (py - ey) / d * e.spd * dt, walls)
+      end
+      if e.kind == "boss" then
+        e.shootCd = (e.shootCd or 3) - dt
+        if e.shootCd <= 0 then
+          e.shootCd = 3.2
+          for k = 0, 7 do
+            local a = k * (math.pi / 4) + timer
+            ebullets[#ebullets + 1] = {
+              x = ex, y = ey, vx = math.cos(a) * 190, vy = math.sin(a) * 190, r = 6, life = 3.5
+            }
+          end
+        end
+      end
+    end
+if cupid.overlaps(p, e) then
+      hurtPlayer(px, py)
+      if state ~= "playing" then return end
+    end
+  end
+for i = #pickups, 1, -1 do
+    local pk = pickups[i]
+    pk.life = pk.life - dt
+    if pk.life <= 0 then
+      table.remove(pickups, i)
+    elseif cupid.circlesOverlap(pk.x, pk.y, pk.r, px, py, p.w * 0.6) then
+      if pk.kind == "heal" then
+        p.hp = math.min(p.maxHp, p.hp + 1)
+        popup(px, py - 10, "+1 HP", { 1, 0.35, 0.55 })
+      elseif pk.kind == "magnet" then
+        for _, g in ipairs(gems) do g.pullAll = true end
+        popup(px, py - 10, "MAGNET!", { 0.3, 0.95, 0.8 })
+      else
+        p.frenzy = 4.5
+        popup(px, py - 10, "FRENZY!", { 1, 0.85, 0.25 })
+      end
+      playSfx("levelup", 1.25)
+      table.remove(pickups, i)
+    end
+  end
+for i = #gems, 1, -1 do
+    local g = gems[i]
+    local d = dist(g.x, g.y, px, py)
+    if g.pullAll or d < p.mag then
+      local pull = g.pullAll and 520 or 290
+      g.x = g.x + (px - g.x) / math.max(1, d) * pull * dt
+      g.y = g.y + (py - g.y) / math.max(1, d) * pull * dt
+    end
+    if cupid.circlesOverlap(g.x, g.y, g.r, px, py, p.w * 0.55) then
+      p.xp = p.xp + g.val
+      score = score + 5
+      table.remove(gems, i)
+      if p.xp >= p.need then
+        p.xp = p.xp - p.need
+        p.lvl = p.lvl + 1
+        p.need = math.floor(p.need * 1.35) + 4
+        openLevelUp()
+        return
+      end
+    end
+  end
+for i = #trails, 1, -1 do
+    trails[i].a = trails[i].a - dt * 3.5
+    if trails[i].a <= 0 then table.remove(trails, i) end
+  end
+  for i = #sparks, 1, -1 do
+    local s = sparks[i]
+    s.x, s.y = s.x + s.vx * dt, s.y + s.vy * dt
+    s.vx, s.vy = s.vx * 0.94, s.vy * 0.94
+    s.life = s.life - dt
+    if s.life <= 0 then table.remove(sparks, i) end
+  end
+  for i = #texts, 1, -1 do
+    if texts[i].done then table.remove(texts, i) end
+  end
+end
 
+
+local function drawWorld()
+  love.graphics.clear(0.08, 0.09, 0.14)
+  love.graphics.setColor(0.13, 0.15, 0.22)
+  for gx = 0, w, 40 do love.graphics.line(gx, 0, gx, h) end
+  for gy = 0, h, 40 do love.graphics.line(0, gy, w, gy) end
+love.graphics.push()
+  if shake > 0 then
+    love.graphics.translate(
+      (love.math.random() - 0.5) * shakeMag * 2,
+      (love.math.random() - 0.5) * shakeMag * 2
+    )
+  end
+for _, hz in ipairs(hazards) do
+    if hz.phase == "idle" then
+      love.graphics.setColor(0.25, 0.30, 0.42, 0.25)
+    elseif hz.phase == "warn" then
+      local a = 0.25 + math.abs(math.sin(love.timer.getTime() * 14)) * 0.35
+      love.graphics.setColor(1, 0.85, 0.2, a)
+    else
+      love.graphics.setColor(1, 0.22, 0.35, 0.55)
+    end
+    love.graphics.circle("fill", hz.x, hz.y, hz.r)
+    love.graphics.setColor(1, 1, 1, 0.25)
+    love.graphics.circle("line", hz.x, hz.y, hz.r)
+  end
+for _, wall in ipairs(walls) do
+    love.graphics.setColor(0.20, 0.24, 0.35)
+    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h, 4, 4)
+    love.graphics.setColor(0.32, 0.40, 0.58)
+    love.graphics.rectangle("line", wall.x, wall.y, wall.w, wall.h, 4, 4)
+  end
+for _, g in ipairs(gems) do
+    love.graphics.setColor(0.25, 0.95, 0.72)
+    love.graphics.circle("fill", g.x, g.y, g.r)
+  end
+  for _, pk in ipairs(pickups) do
+    local col = pk.kind == "heal" and {1, 0.3, 0.55} or (pk.kind == "magnet" and {0.25, 0.9, 1} or {1, 0.82, 0.2})
+    love.graphics.setColor(col)
+    love.graphics.circle("fill", pk.x, pk.y, pk.r)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.circle("line", pk.x, pk.y, pk.r)
+  end
+for _, tr in ipairs(trails) do
+    love.graphics.setColor(0.22, 0.78, 1, tr.a)
+    love.graphics.rectangle("fill", tr.x, tr.y, tr.w, tr.h, 5, 5)
+  end
+for _, e in ipairs(enemies) do
+    love.graphics.setColor(e.flash > 0 and {1, 1, 1} or e.col)
+    love.graphics.rectangle("fill", e.x, e.y, e.w, e.h, 4, 4)
+    if e.kind == "boss" then
+      local pct = clamp(e.hp / e.maxHp, 0, 1)
+      love.graphics.setColor(0, 0, 0, 0.7)
+      love.graphics.rectangle("fill", e.x - 6, e.y - 12, e.w + 12, 6)
+      love.graphics.setColor(1, 0.3, 0.4)
+      love.graphics.rectangle("fill", e.x - 6, e.y - 12, (e.w + 12) * pct, 6)
+    end
+  end
+love.graphics.setColor(1, 0.94, 0.38)
+  for _, b in ipairs(bullets) do love.graphics.circle("fill", b.x, b.y, b.r) end
+  love.graphics.setColor(1, 0.28, 0.42)
+  for _, b in ipairs(ebullets) do love.graphics.circle("fill", b.x, b.y, b.r) end
+if p.x then
+    local blink = p.hurt > 0 and math.floor(love.timer.getTime() * 16) % 2 == 0
+    if not blink then
+      love.graphics.setColor(p.frenzy > 0 and {1, 0.85, 0.25} or {0.22, 0.78, 1})
+      love.graphics.rectangle("fill", p.x, p.y, p.w, p.h, 5, 5)
+      love.graphics.setColor(1, 1, 1)
+      love.graphics.rectangle("line", p.x, p.y, p.w, p.h, 5, 5)
+    end
+    local px, py = p.x + p.w / 2, p.y + p.h / 2
+    for k = 1, (p.orbs or 0) do
+      local a = p.orbAng + (k - 1) * (math.pi * 2 / p.orbs)
+      love.graphics.setColor(0.3, 0.95, 1)
+      love.graphics.circle("fill", px + math.cos(a) * 52, py + math.sin(a) * 52, 7)
+    end
+  end
+for _, s in ipairs(sparks) do
+    love.graphics.setColor(s.col[1], s.col[2], s.col[3], s.life / s.max)
+    love.graphics.circle("fill", s.x, s.y, s.r)
+  end
+  for _, t in ipairs(texts) do
+    love.graphics.setColor(t.col[1], t.col[2], t.col[3], t.a)
+    love.graphics.print(t.msg, t.x - 16, t.y)
+  end
+  love.graphics.pop()
+end
 
 
 
