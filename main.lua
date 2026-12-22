@@ -4,6 +4,7 @@ local cupid = require("cupid")
 local w, h = 800, 600
 local state = "title"
 
+
 local bestScore, bestTime, bestWave = 0, 0, 1
 local walls = {}
 local p = {}
@@ -167,42 +168,23 @@ if kind == "boss" then
 enemies[#enemies + 1] = e
 end
 
-function love.load()
-  w, h = love.graphics.getDimensions()
-  makeWalls()
-  p = { x = w / 2 - 12, y = h / 2 - 12, w = 24, h = 24, spd = 215 }
-end
-function love.update(dt)
-  cupid.update(dt)
-  local dx = cupid.input.axis("left", "right") * p.spd * dt
-  local dy = cupid.input.axis("up", "down") * p.spd * dt
-  cupid.move(p, dx, dy, walls)
-end
-function love.draw()
-  love.graphics.clear(0.08, 0.09, 0.14)
-
-  love.graphics.setColor(0.13, 0.15, 0.22)
-  for gx = 0, w, 40 do love.graphics.line(gx, 0, gx, h) end
-  for gy = 0, h, 40 do love.graphics.line(0, gy, w, gy) end
-
-  for _, wall in ipairs(walls) do
-    love.graphics.setColor(0.20, 0.24, 0.35)
-    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h, 4, 4)
-    love.graphics.setColor(0.32, 0.40, 0.58)
-    love.graphics.rectangle("line", wall.x, wall.y, wall.w, wall.h, 4, 4)
-  end
-  
-  love.graphics.setColor(0.22, 0.78, 1)
-  love.graphics.rectangle("fill", p.x, p.y, p.w, p.h, 5, 5)
-  love.graphics.setColor(1, 1, 1)
-  love.graphics.rectangle("line", p.x, p.y, p.w, p.h, 5, 5)
-end
 
 
 local ebullets, pickups, trails, hazards = {}, {}, {}, {}
 local combo, comboTimer, hitstop, runCoins = 0, 0, 0, 0
 local mapId = 1
 local sfx = {}
+
+local sprites = {}
+local function trySprite(path)
+  local ok, img = pcall(love.graphics.newImage, path)
+  if ok then
+    img:setFilter("nearest", "nearest")
+    return img
+  end
+  return nil
+end
+
 local meta = {
   coins = 0,
   hpLvl = 0,
@@ -438,69 +420,6 @@ if meta.weapon == "shotgun" then
 end
 
 
-local function spawnEnemy(kind)
-  if state ~= "playing" then return end
-local side = love.math.random(1, 4)
-  local x, y
-  if side == 1 then x, y = love.math.random(40, w - 40), 34
-  elseif side == 2 then x, y = love.math.random(40, w - 40), h - 54
-  elseif side == 3 then x, y = 34, love.math.random(40, h - 40)
-  else x, y = w - 54, love.math.random(40, h - 40) end
-local e = { x = x, y = y, flash = 0, kind = kind }
-if kind == "boss" then
-    e.w, e.h = 42, 42
-    e.hp = 18 + wave * 6
-    e.maxHp = e.hp
-    e.spd = 62 + wave * 3
-    e.xp, e.pts = 8, 250
-    e.col = { 0.96, 0.25, 0.42 }
-    e.shootCd = 2.8
-    banner("BOSS INCOMING!")
-  elseif kind == "tank" then
-    e.w, e.h = 28, 28
-    e.hp = 5 + math.floor(wave * 0.8)
-    e.maxHp = e.hp
-    e.spd = 58 + wave * 2
-    e.xp, e.pts = 3, 40
-    e.col = { 0.72, 0.35, 0.95 }
-  elseif kind == "fast" then
-    e.w, e.h = 16, 16
-    e.hp, e.maxHp = 1, 1
-    e.spd = 135 + wave * 5
-    e.xp, e.pts = 1, 20
-    e.col = { 1, 0.62, 0.18 }
-  elseif kind == "shooter" then
-    e.w, e.h = 22, 22
-    e.hp = 3 + math.floor(wave * 0.5)
-    e.maxHp = e.hp
-    e.spd = 65 + wave * 2
-    e.xp, e.pts = 2, 35
-    e.col = { 0.25, 0.85, 0.45 }
-    e.shootCd = 1.6
-  elseif kind == "split" then
-    e.w, e.h = 26, 26
-    e.hp = 4 + math.floor(wave * 0.6)
-    e.maxHp = e.hp
-    e.spd = 72 + wave * 2
-    e.xp, e.pts = 2, 45
-    e.col = { 0.95, 0.85, 0.25 }
-  elseif kind == "mini" then
-    e.w, e.h = 13, 13
-    e.hp, e.maxHp = 1, 1
-    e.spd = 148 + wave * 4
-    e.xp, e.pts = 1, 12
-    e.col = { 1, 0.95, 0.5 }
-  else
-    e.w, e.h = 20, 20
-    e.hp = 2 + math.floor(wave * 0.4)
-    e.maxHp = e.hp
-    e.spd = 86 + wave * 3
-    e.xp, e.pts = 1, 15
-    e.col = { 0.98, 0.32, 0.36 }
-  end
-enemies[#enemies + 1] = e
-end
-
 local function hurtPlayer(px, py)
   if p.hurt > 0 then return end
   p.hp = p.hp - 1
@@ -561,14 +480,13 @@ local drops = e.kind == "boss" and 6 or 1
   table.remove(enemies, index)
 end
 
-local shopItems = 
+local shopItems = {
   {
-    id = "shotgun", name = "Shotgun", desc = "Wide spread, short range",
-    cost = function() return 60 end,
-    owned = function() return meta.hasShotgun end,
-    label = function() return meta.weapon == "shotgun" and "EQUIPPED" or (meta.hasShotgun and "EQUIP" or "60c") end,
-    buy = function() meta.hasShotgun = true; meta.weapon = "shotgun" end,
-    equip = function() meta.weapon = (meta.weapon == "shotgun") and "pulse" or "shotgun" end
+    id = "hp", name = "Armor Plate", desc = "+1 Starting Max HP",
+    cost = function() return 25 + meta.hpLvl * 20 end,
+    owned = function() return meta.hpLvl >= 5 end,
+    label = function() return "Lv " .. meta.hpLvl .. "/5" end,
+    buy = function() meta.hpLvl = meta.hpLvl + 1 end
   },
   {
     id = "spd", name = "Thrusters", desc = "+15 Base Move Speed",
@@ -592,20 +510,30 @@ local shopItems =
     buy = function() meta.greedLvl = meta.greedLvl + 1 end
   },
   {
-  id = "burst", name = "Burst Rifle", desc = "3-shot rapid volley",
-  cost = function() return 80 end,
-  owned = function() return meta.hasBurst end,
-  label = function() return meta.weapon == "burst" and "EQUIPPED" or (meta.hasBurst and "EQUIP" or "80c") end,
+    id = "shotgun", name = "Shotgun", desc = "Wide spread, short range",
+    cost = function() return 60 end,
+    owned = function() return meta.hasShotgun end,
+    label = function() return meta.weapon == "shotgun" and "EQUIPPED" or (meta.hasShotgun and "EQUIP" or "60c") end,
+    buy = function() meta.hasShotgun = true; meta.weapon = "shotgun" end,
+    equip = function() meta.weapon = (meta.weapon == "shotgun") and "pulse" or "shotgun" end
+  },
+  {
+    id = "burst", name = "Burst Rifle", desc = "3-shot rapid volley",
+    cost = function() return 80 end,
+    owned = function() return meta.hasBurst end,
+    label = function() return meta.weapon == "burst" and "EQUIPPED" or (meta.hasBurst and "EQUIP" or "80c") end,
     buy = function() meta.hasBurst = true; meta.weapon = "burst" end,
     equip = function() meta.weapon = (meta.weapon == "burst") and "pulse" or "burst" end
-},
+  },
   {
     id = "orb", name = "Starter Drone", desc = "Begin run with 1 orb",
     cost = function() return 90 end,
     owned = function() return meta.hasOrb end,
     label = function() return meta.hasOrb and "ACTIVE" or "90c" end,
     buy = function() meta.hasOrb = true end
+  },
 }
+
 
 local function shopCardRect(i)
   local cols = 4
@@ -749,6 +677,7 @@ for i = #ebullets, 1, -1 do
     end
     if kill then table.remove(ebullets, i) end
   end
+  
 if p.orbs > 0 then
     for k = 1, p.orbs do
       local a = p.orbAng + (k - 1) * (math.pi * 2 / p.orbs)
@@ -766,6 +695,8 @@ if p.orbs > 0 then
       end
     end
   end
+
+  
 for _, e in ipairs(enemies) do
     e.flash = math.max(0, e.flash - dt)
     if e.orbCd and e.orbCd > 0 then e.orbCd = e.orbCd - dt end
@@ -807,6 +738,7 @@ if cupid.overlaps(p, e) then
       if state ~= "playing" then return end
     end
   end
+  
 for i = #pickups, 1, -1 do
     local pk = pickups[i]
     pk.life = pk.life - dt
@@ -827,6 +759,7 @@ for i = #pickups, 1, -1 do
       table.remove(pickups, i)
     end
   end
+  
 for i = #gems, 1, -1 do
     local g = gems[i]
     local d = dist(g.x, g.y, px, py)
@@ -878,6 +811,8 @@ love.graphics.push()
       (love.math.random() - 0.5) * shakeMag * 2
     )
   end
+
+  
 for _, hz in ipairs(hazards) do
     if hz.phase == "idle" then
       love.graphics.setColor(0.25, 0.30, 0.42, 0.25)
@@ -891,16 +826,19 @@ for _, hz in ipairs(hazards) do
     love.graphics.setColor(1, 1, 1, 0.25)
     love.graphics.circle("line", hz.x, hz.y, hz.r)
   end
+  
 for _, wall in ipairs(walls) do
     love.graphics.setColor(0.20, 0.24, 0.35)
     love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h, 4, 4)
     love.graphics.setColor(0.32, 0.40, 0.58)
     love.graphics.rectangle("line", wall.x, wall.y, wall.w, wall.h, 4, 4)
   end
+  
 for _, g in ipairs(gems) do
     love.graphics.setColor(0.25, 0.95, 0.72)
     love.graphics.circle("fill", g.x, g.y, g.r)
   end
+  
   for _, pk in ipairs(pickups) do
     local col = pk.kind == "heal" and {1, 0.3, 0.55} or (pk.kind == "magnet" and {0.25, 0.9, 1} or {1, 0.82, 0.2})
     love.graphics.setColor(col)
@@ -908,13 +846,22 @@ for _, g in ipairs(gems) do
     love.graphics.setColor(1, 1, 1)
     love.graphics.circle("line", pk.x, pk.y, pk.r)
   end
+  
 for _, tr in ipairs(trails) do
     love.graphics.setColor(0.22, 0.78, 1, tr.a)
     love.graphics.rectangle("fill", tr.x, tr.y, tr.w, tr.h, 5, 5)
   end
+  
+
 for _, e in ipairs(enemies) do
-    love.graphics.setColor(e.flash > 0 and {1, 1, 1} or e.col)
-    love.graphics.rectangle("fill", e.x, e.y, e.w, e.h, 4, 4)
+    local img = sprites[e.kind]
+    if img then
+      love.graphics.setColor(e.flash > 0 and {1, 0.35, 0.35} or {1, 1, 1})
+      love.graphics.draw(img, e.x, e.y, 0, e.w / img:getWidth(), e.h / img:getHeight())
+    else
+      love.graphics.setColor(e.flash > 0 and {1, 1, 1} or e.col)
+      love.graphics.rectangle("fill", e.x, e.y, e.w, e.h, 4, 4)
+    end
     if e.kind == "boss" then
       local pct = clamp(e.hp / e.maxHp, 0, 1)
       love.graphics.setColor(0, 0, 0, 0.7)
@@ -923,18 +870,28 @@ for _, e in ipairs(enemies) do
       love.graphics.rectangle("fill", e.x - 6, e.y - 12, (e.w + 12) * pct, 6)
     end
   end
+
+
+    
 love.graphics.setColor(1, 0.94, 0.38)
   for _, b in ipairs(bullets) do love.graphics.circle("fill", b.x, b.y, b.r) end
   love.graphics.setColor(1, 0.28, 0.42)
   for _, b in ipairs(ebullets) do love.graphics.circle("fill", b.x, b.y, b.r) end
 if p.x then
     local blink = p.hurt > 0 and math.floor(love.timer.getTime() * 16) % 2 == 0
+
     if not blink then
-      love.graphics.setColor(p.frenzy > 0 and {1, 0.85, 0.25} or {0.22, 0.78, 1})
-      love.graphics.rectangle("fill", p.x, p.y, p.w, p.h, 5, 5)
-      love.graphics.setColor(1, 1, 1)
-      love.graphics.rectangle("line", p.x, p.y, p.w, p.h, 5, 5)
+      if sprites.player then
+        love.graphics.setColor(p.frenzy > 0 and {1, 0.9, 0.4} or {1, 1, 1})
+        love.graphics.draw(sprites.player, p.x, p.y, 0, p.w / sprites.player:getWidth(), p.h / sprites.player:getHeight())
+      else
+        love.graphics.setColor(p.frenzy > 0 and {1, 0.85, 0.25} or {0.22, 0.78, 1})
+        love.graphics.rectangle("fill", p.x, p.y, p.w, p.h, 5, 5)
+        love.graphics.setColor(1, 1, 1)
+        love.graphics.rectangle("line", p.x, p.y, p.w, p.h, 5, 5)
+      end
     end
+    
     local px, py = p.x + p.w / 2, p.y + p.h / 2
     for k = 1, (p.orbs or 0) do
       local a = p.orbAng + (k - 1) * (math.pi * 2 / p.orbs)
@@ -960,6 +917,7 @@ local function layoutButtons()
   retryBtn.x = w / 2 - retryBtn.w / 2
   overShopBtn.x = w / 2 - overShopBtn.w / 2
 end
+
 function love.load()
   w, h = love.graphics.getDimensions()
   loadMeta()
@@ -980,14 +938,24 @@ sfx.shoot   = trySound("sfx/shoot.wav")
   sfx.dash    = trySound("sfx/dash.wav")
   sfx.hurt    = trySound("sfx/hurt.wav")
   sfx.levelup = trySound("sfx/levelup.wav")
+  
+  sprites.player  = trySprite("sprites/player.png")
+  sprites.basic   = trySprite("sprites/basic.png")
+  sprites.fast    = trySprite("sprites/fast.png")
+  sprites.tank    = trySprite("sprites/tank.png")
+  sprites.shooter = trySprite("sprites/shooter.png")
+  sprites.split   = trySprite("sprites/split.png")
+  sprites.boss    = trySprite("sprites/boss.png")
 ui.shopY = 0
   cupid.tween(ui, 0.7, { titleY = 105 }, "outBack")
 end
+
 function love.resize(nw, nh)
   w, h = nw, nh
   buildMap(mapId)
   layoutButtons()
 end
+
 function love.mousepressed(x, y, btn)
   if btn ~= 1 then return end
 if state == "title" then
@@ -1030,6 +998,8 @@ if state == "title" then
     end
   end
 end
+
+
 function love.update(dt)
   cupid.update(dt)
 if state == "title" or state == "gameover" then
@@ -1053,9 +1023,8 @@ if state == "title" or state == "gameover" then
   if state == "paused" then return end
 updatePlaying(dt)
 end
-function love.draw()
-  drawWorld()
-end
+
+
 
 
 local function drawHUD()
@@ -1066,6 +1035,8 @@ local function drawHUD()
       love.graphics.setColor(i <= p.hp and {0.98, 0.30, 0.42} or {0.25, 0.25, 0.32})
       love.graphics.rectangle("fill", 28 + (i - 1) * 20, 46, 15, 10, 2, 2)
     end
+
+    
     local xpPct = clamp(p.xp / p.need, 0, 1)
     love.graphics.setColor(0.18, 0.20, 0.28)
     love.graphics.rectangle("fill", 28, 64, 180, 7, 3, 3)
@@ -1075,6 +1046,7 @@ if combo >= 3 then
       love.graphics.setColor(1, 0.85, 0.3)
       love.graphics.print("COMBO x" .. combo, 220, 46)
     end
+    
 local ready = p.dashCd <= 0
     love.graphics.setColor(ready and {0.3, 0.9, 1} or {0.5, 0.55, 0.65})
     love.graphics.print(ready and "DASH [SPACE]: READY" or ("DASH: %.1fs"):format(p.dashCd), w - 180, 24)
@@ -1084,10 +1056,114 @@ if ui.bannerA > 0.01 then
     love.graphics.printf(ui.banner, 0, 96, w, "center")
   end
 end
+
+
+local function drawTitle()
+  love.graphics.setColor(0.05, 0.06, 0.10, 0.82)
+  love.graphics.rectangle("fill", 0, 0, w, h)
+  love.graphics.setColor(0.22, 0.82, 1)
+  love.graphics.printf("SURVIVAL ARENA", 0, ui.titleY, w, "center")
+  love.graphics.setColor(0.85, 0.88, 0.95)
+  --Check error
+  love.graphics.printf("WASD/Arrows: Move  |  Space/Shift: Dash  |  Hold Click: Aim", 0, ui.titleY + 42, w, "center")
+  love.graphics.printf(("BEST: %d  |  TIME: %ds  |  WAVE: %d  |  COINS: %d"):format(bestScore, bestTime, bestWave, meta.coins), 0, ui.titleY + 76, w, "center")
+  love.graphics.printf("WEAPON: " .. meta.weapon:upper(), 0, ui.titleY + 106, w, "center")
+love.graphics.setColor(0.22, 0.78, 1)
+  love.graphics.rectangle("fill", playBtn.x, playBtn.y, playBtn.w, playBtn.h, 8, 8)
+  love.graphics.setColor(0.05, 0.08, 0.14)
+  love.graphics.printf("PLAY", playBtn.x, playBtn.y + 20, playBtn.w, "center")
+love.graphics.setColor(0.20, 0.26, 0.38)
+  love.graphics.rectangle("fill", shopBtn.x, shopBtn.y, shopBtn.w, shopBtn.h, 8, 8)
+  love.graphics.setColor(1, 0.88, 0.35)
+  love.graphics.printf("SHOP (" .. meta.coins .. "c)", shopBtn.x, shopBtn.y + 14, shopBtn.w, "center")
+love.graphics.setColor(0.16, 0.20, 0.30)
+  love.graphics.rectangle("fill", mapBtn.x, mapBtn.y, mapBtn.w, mapBtn.h, 8, 8)
+  love.graphics.setColor(0.85, 0.92, 1)
+  love.graphics.printf("MAP: " .. maps[mapId].name, mapBtn.x, mapBtn.y + 12, mapBtn.w, "center")
+end
+
+
+local function drawShop()
+  love.graphics.setColor(0.05, 0.06, 0.10, 0.88)
+  love.graphics.rectangle("fill", 0, 0, w, h)
+  love.graphics.setColor(0.22, 0.28, 0.40)
+  love.graphics.rectangle("fill", backBtn.x, backBtn.y, backBtn.w, backBtn.h, 6, 6)
+  love.graphics.setColor(1, 1, 1)
+  love.graphics.printf("< BACK", backBtn.x, backBtn.y + 11, backBtn.w, "center")
+love.graphics.setColor(1, 0.88, 0.35)
+  love.graphics.printf("UPGRADE SHOP   |   COINS: " .. meta.coins, 0, 40, w, "center")
+  love.graphics.setColor(0.75, 0.82, 0.92)
+  love.graphics.printf("Click a card to buy or equip (saves automatically)", 0, 74, w, "center")
+for i, item in ipairs(shopItems) do
+    local r = shopCardRect(i)
+    local owned = item.owned()
+    local canAfford = meta.coins >= item.cost()
+    love.graphics.setColor(0.14, 0.17, 0.26)
+    love.graphics.rectangle("fill", r.x, r.y, r.w, r.h, 8, 8)
+    love.graphics.setColor(owned and {0.25, 0.95, 0.72} or (canAfford and {1, 0.85, 0.3} or {0.32, 0.36, 0.46}))
+    love.graphics.rectangle("line", r.x, r.y, r.w, r.h, 8, 8)
+love.graphics.setColor(1, 1, 1)
+    love.graphics.printf(item.name, r.x + 8, r.y + 18, r.w - 16, "center")
+    love.graphics.setColor(0.76, 0.82, 0.92)
+    love.graphics.printf(item.desc, r.x + 8, r.y + 48, r.w - 16, "center")
+    love.graphics.setColor(owned and {0.25, 0.95, 0.72} or {1, 0.88, 0.35})
+    love.graphics.printf(owned and item.label() or (item.label() .. " - " .. item.cost() .. "c"), r.x + 8, r.y + 94, r.w - 16, "center")
+  end
+end
+
+
+local function drawOverlays()
+  if state == "paused" then
+    love.graphics.setColor(0, 0, 0, 0.65)
+    love.graphics.rectangle("fill", 0, 0, w, h)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.printf("PAUSED\n\nESC or P to resume", 0, h / 2 - 30, w, "center")
+  elseif state == "levelup" then
+    love.graphics.setColor(0, 0, 0, 0.72)
+    love.graphics.rectangle("fill", 0, 0, w, h)
+    love.graphics.setColor(0.25, 0.95, 0.72)
+    love.graphics.printf("LEVEL UP! Pick one (click or 1-3)", 0, h / 2 - 125, w, "center")
+    for i, c in ipairs(choices) do
+      local r = cardBox(i)
+      love.graphics.setColor(0.15, 0.18, 0.28)
+      love.graphics.rectangle("fill", r.x, r.y, r.w, r.h, 8, 8)
+      love.graphics.setColor(0.25, 0.95, 0.72)
+      love.graphics.rectangle("line", r.x, r.y, r.w, r.h, 8, 8)
+      love.graphics.setColor(1, 1, 1)
+      love.graphics.printf("[" .. i .. "] " .. c.name, r.x + 10, r.y + 38, r.w - 20, "center")
+      love.graphics.setColor(0.78, 0.85, 0.95)
+      love.graphics.printf(c.desc, r.x + 10, r.y + 82, r.w - 20, "center")
+    end
+  elseif state == "gameover" then
+    love.graphics.setColor(0, 0, 0, 0.76)
+    love.graphics.rectangle("fill", 0, 0, w, h)
+    love.graphics.setColor(1, 0.32, 0.42)
+    love.graphics.printf("GAME OVER", 0, 175, w, "center")
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.printf(("SCORE: %d (BEST %d)\nTIME: %ds (BEST %ds)\nWAVE: %d (BEST %d)\nCOINS EARNED: +%d (TOTAL %d)"):format(
+      score, bestScore, math.floor(timer), bestTime, wave, bestWave, runCoins, meta.coins
+      ), 0, 220, w, "center")
+love.graphics.setColor(0.25, 0.95, 0.72)
+    love.graphics.rectangle("fill", retryBtn.x, retryBtn.y, retryBtn.w, retryBtn.h, 8, 8)
+    love.graphics.setColor(0.05, 0.08, 0.14)
+    love.graphics.printf("PLAY AGAIN", retryBtn.x, retryBtn.y + 20, retryBtn.w, "center")
+love.graphics.setColor(0.20, 0.26, 0.38)
+    love.graphics.rectangle("fill", overShopBtn.x, overShopBtn.y, overShopBtn.w, overShopBtn.h, 8, 8)
+    love.graphics.setColor(1, 0.88, 0.35)
+    love.graphics.printf("SHOP (" .. meta.coins .. "c)", overShopBtn.x, overShopBtn.y + 14, overShopBtn.w, "center")
+  end
+end
+
 function love.draw()
   drawWorld()
   drawHUD()
+  if state == "title" then drawTitle()
+  elseif state == "shop" then drawShop()
+  else drawOverlays() end
 end
+
+
+
 
 
 
