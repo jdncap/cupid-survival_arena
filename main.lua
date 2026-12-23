@@ -43,6 +43,21 @@ local function clamp(v, lo, hi)
   if v > hi then return hi end
   return v
 end
+
+local function drawPanel(x, y, rw, rh, fill, edge)
+  love.graphics.setColor(0, 0, 0, 0.45)
+  love.graphics.rectangle("fill", x + 3, y + 3, rw, rh)
+  love.graphics.setColor(fill)
+  love.graphics.rectangle("fill", x, y, rw, rh)
+  love.graphics.setColor(1, 1, 1, 0.12)
+  love.graphics.rectangle("fill", x, y, rw, 3)
+  love.graphics.setColor(edge)
+  love.graphics.setLineWidth(2)
+  love.graphics.rectangle("line", x, y, rw, rh)
+  love.graphics.setLineWidth(1)
+end
+
+
 local function dist(x1, y1, x2, y2)
   local dx, dy = x2 - x1, y2 - y1
   return math.sqrt(dx * dx + dy * dy)
@@ -72,6 +87,7 @@ local function banner(msg)
     cupid.tween(ui, 0.5, { bannerA = 0 }, "outQuad")
     end)
 end
+
 local function makeWalls()
   walls = {
     { x = 0, y = 0, w = w, h = 18 },
@@ -85,11 +101,13 @@ local function makeWalls()
     { x = w * 0.75 - 24, y = h * 0.72 - 24, w = 48, h = 48 },
   }
 end
+
 local function stopTimers()
   cupid.cancel(spawnTimer)
   cupid.cancel(bossTimer)
   spawnTimer, bossTimer = nil, nil
 end
+
 local function saveBest()
   if score > bestScore then
     bestScore = score
@@ -104,6 +122,7 @@ local function saveBest()
     cupid.save("best_wave", bestWave)
   end
 end
+
 
 local function spawnEnemy(kind)
   if state ~= "playing" then return end
@@ -174,7 +193,6 @@ local ebullets, pickups, trails, hazards = {}, {}, {}, {}
 local combo, comboTimer, hitstop, runCoins = 0, 0, 0, 0
 local mapId = 1
 local sfx = {}
-
 local sprites = {}
 local function trySprite(path)
   local ok, img = pcall(love.graphics.newImage, path)
@@ -218,6 +236,7 @@ local function loadMeta()
     end
   end
 end
+
 local function saveMeta()
   cupid.save("meta", meta)
 end
@@ -233,6 +252,8 @@ local function playSfx(name, pitch)
   if pitch then c:setPitch(pitch) end
   c:play()
 end
+
+
 
 local maps = {
   { name = "Classic Pillars", sx = 0.5, sy = 0.5 },
@@ -271,10 +292,11 @@ local function buildMap(id)
       x = w * 0.5, y = h * 0.5, r = 82,
       phase = "idle", t = 3.2
     }
-
     
   end
 end
+
+
 local function spawnPickup(x, y)
   local r = love.math.random()
   local kind = "heal"
@@ -413,6 +435,7 @@ if meta.weapon == "shotgun" then
           end
         end)
     end
+    
   else
     fireVolley(px, py, ang, p.multi, 0.16, 480, 1.4, p.dmg)
     playSfx("shoot", 0.95 + love.math.random() * 0.12)
@@ -439,6 +462,8 @@ if p.hp <= 0 then
     state = "gameover"
   end
 end
+
+
 local function killEnemy(e, index)
   local ex, ey = e.x + e.w / 2, e.y + e.h / 2
   combo = combo + 1
@@ -468,6 +493,8 @@ if e.kind == "split" then
       }
     end
   end
+
+  
 local drops = e.kind == "boss" and 6 or 1
   for _ = 1, drops do
     gems[#gems + 1] = {
@@ -554,7 +581,6 @@ local function openShop()
   cupid.tween(ui, 0.35, { shopY = 0 }, "outBack")
 end
 
-
 local function updatePlaying(dt)
   if hitstop > 0 then
     hitstop = math.max(0, hitstop - dt)
@@ -566,6 +592,8 @@ timer = timer + dt
     wave = newWave
     banner("WAVE " .. wave)
   end
+
+  
 if shake > 0 then shake = math.max(0, shake - dt) end
   if comboTimer > 0 then
     comboTimer = comboTimer - dt
@@ -578,6 +606,8 @@ local ix = cupid.input.axis("left", "right")
     ix, iy = ix / l, iy / l
     p.lx, p.ly = ix, iy
   end
+
+  
 p.dashCd = math.max(0, p.dashCd - dt)
   p.hurt = math.max(0, p.hurt - dt)
   p.frenzy = math.max(0, p.frenzy - dt)
@@ -590,6 +620,8 @@ if cupid.input.pressed("dash") and p.dashCd <= 0 then
     boom(p.x + 12, p.y + 12, { 0.3, 0.9, 1 }, 8, 100)
     playSfx("dash")
   end
+
+  
 local dx, dy
   if p.dashLeft > 0 then
     p.dashLeft = p.dashLeft - dt
@@ -629,6 +661,9 @@ for _, hz in ipairs(hazards) do
       end
     end
   end
+
+
+  
 for i = #bullets, 1, -1 do
     local b = bullets[i]
     b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
@@ -643,6 +678,7 @@ local kill = b.life <= 0
         end
       end
     end
+    
 if not kill then
       for j = #enemies, 1, -1 do
         local e = enemies[j]
@@ -660,6 +696,7 @@ if not kill then
     end
     if kill then table.remove(bullets, i) end
   end
+  
 for i = #ebullets, 1, -1 do
     local b = ebullets[i]
     b.x, b.y = b.x + b.vx * dt, b.y + b.vy * dt
@@ -799,6 +836,8 @@ end
 
 
 
+
+
 local function drawWorld()
   love.graphics.clear(0.08, 0.09, 0.14)
   love.graphics.setColor(0.13, 0.15, 0.22)
@@ -828,10 +867,7 @@ for _, hz in ipairs(hazards) do
   end
   
 for _, wall in ipairs(walls) do
-    love.graphics.setColor(0.20, 0.24, 0.35)
-    love.graphics.rectangle("fill", wall.x, wall.y, wall.w, wall.h, 4, 4)
-    love.graphics.setColor(0.32, 0.40, 0.58)
-    love.graphics.rectangle("line", wall.x, wall.y, wall.w, wall.h, 4, 4)
+    drawPanel(wall.x, wall.y, wall.w, wall.h, {0.16, 0.18, 0.24}, {0.34, 0.40, 0.52})
   end
   
 for _, g in ipairs(gems) do
@@ -849,7 +885,7 @@ for _, g in ipairs(gems) do
   
 for _, tr in ipairs(trails) do
     love.graphics.setColor(0.22, 0.78, 1, tr.a)
-    love.graphics.rectangle("fill", tr.x, tr.y, tr.w, tr.h, 5, 5)
+    love.graphics.rectangle("fill", tr.x, tr.y, tr.w, tr.h)
   end
   
 
@@ -918,6 +954,8 @@ local function layoutButtons()
   overShopBtn.x = w / 2 - overShopBtn.w / 2
 end
 
+
+
 function love.load()
   w, h = love.graphics.getDimensions()
   loadMeta()
@@ -949,6 +987,7 @@ sfx.shoot   = trySound("sfx/shoot.wav")
 ui.shopY = 0
   cupid.tween(ui, 0.7, { titleY = 105 }, "outBack")
 end
+
 
 function love.resize(nw, nh)
   w, h = nw, nh
@@ -1000,6 +1039,7 @@ if state == "title" then
 end
 
 
+
 function love.update(dt)
   cupid.update(dt)
 if state == "title" or state == "gameover" then
@@ -1031,17 +1071,18 @@ local function drawHUD()
   if state ~= "title" and state ~= "shop" and p.hp then
     love.graphics.setColor(1, 1, 1)
     love.graphics.print(("SCORE: %d   WAVE: %d   TIME: %ds   COINS: +%d"):format(score, wave, math.floor(timer), runCoins), 28, 24)
+
     for i = 1, p.maxHp do
       love.graphics.setColor(i <= p.hp and {0.98, 0.30, 0.42} or {0.25, 0.25, 0.32})
-      love.graphics.rectangle("fill", 28 + (i - 1) * 20, 46, 15, 10, 2, 2)
+      love.graphics.rectangle("fill", 28 + (i - 1) * 20, 46, 15, 10)
     end
+local xpPct = clamp(p.xp / p.need, 0, 1)
+    love.graphics.setColor(0.18, 0.20, 0.28)
+    love.graphics.rectangle("fill", 28, 64, 180, 7)
+    love.graphics.setColor(0.25, 0.95, 0.72)
+    love.graphics.rectangle("fill", 28, 64, 180 * xpPct, 7)
 
     
-    local xpPct = clamp(p.xp / p.need, 0, 1)
-    love.graphics.setColor(0.18, 0.20, 0.28)
-    love.graphics.rectangle("fill", 28, 64, 180, 7, 3, 3)
-    love.graphics.setColor(0.25, 0.95, 0.72)
-    love.graphics.rectangle("fill", 28, 64, 180 * xpPct, 7, 3, 3)
 if combo >= 3 then
       love.graphics.setColor(1, 0.85, 0.3)
       love.graphics.print("COMBO x" .. combo, 220, 46)
@@ -1058,36 +1099,34 @@ if ui.bannerA > 0.01 then
 end
 
 
+
 local function drawTitle()
   love.graphics.setColor(0.05, 0.06, 0.10, 0.82)
   love.graphics.rectangle("fill", 0, 0, w, h)
   love.graphics.setColor(0.22, 0.82, 1)
   love.graphics.printf("SURVIVAL ARENA", 0, ui.titleY, w, "center")
   love.graphics.setColor(0.85, 0.88, 0.95)
-  --Check error
   love.graphics.printf("WASD/Arrows: Move  |  Space/Shift: Dash  |  Hold Click: Aim", 0, ui.titleY + 42, w, "center")
   love.graphics.printf(("BEST: %d  |  TIME: %ds  |  WAVE: %d  |  COINS: %d"):format(bestScore, bestTime, bestWave, meta.coins), 0, ui.titleY + 76, w, "center")
   love.graphics.printf("WEAPON: " .. meta.weapon:upper(), 0, ui.titleY + 106, w, "center")
-love.graphics.setColor(0.22, 0.78, 1)
-  love.graphics.rectangle("fill", playBtn.x, playBtn.y, playBtn.w, playBtn.h, 8, 8)
+
+  drawPanel(playBtn.x, playBtn.y, playBtn.w, playBtn.h, {0.18, 0.72, 0.92}, {0.75, 0.96, 1})
   love.graphics.setColor(0.05, 0.08, 0.14)
   love.graphics.printf("PLAY", playBtn.x, playBtn.y + 20, playBtn.w, "center")
-love.graphics.setColor(0.20, 0.26, 0.38)
-  love.graphics.rectangle("fill", shopBtn.x, shopBtn.y, shopBtn.w, shopBtn.h, 8, 8)
+drawPanel(shopBtn.x, shopBtn.y, shopBtn.w, shopBtn.h, {0.18, 0.22, 0.30}, {1, 0.85, 0.32})
   love.graphics.setColor(1, 0.88, 0.35)
   love.graphics.printf("SHOP (" .. meta.coins .. "c)", shopBtn.x, shopBtn.y + 14, shopBtn.w, "center")
-love.graphics.setColor(0.16, 0.20, 0.30)
-  love.graphics.rectangle("fill", mapBtn.x, mapBtn.y, mapBtn.w, mapBtn.h, 8, 8)
+drawPanel(mapBtn.x, mapBtn.y, mapBtn.w, mapBtn.h, {0.14, 0.16, 0.22}, {0.42, 0.50, 0.64})
   love.graphics.setColor(0.85, 0.92, 1)
   love.graphics.printf("MAP: " .. maps[mapId].name, mapBtn.x, mapBtn.y + 12, mapBtn.w, "center")
 end
 
 
+
 local function drawShop()
   love.graphics.setColor(0.05, 0.06, 0.10, 0.88)
   love.graphics.rectangle("fill", 0, 0, w, h)
-  love.graphics.setColor(0.22, 0.28, 0.40)
-  love.graphics.rectangle("fill", backBtn.x, backBtn.y, backBtn.w, backBtn.h, 6, 6)
+  drawPanel(backBtn.x, backBtn.y, backBtn.w, backBtn.h, {0.18, 0.22, 0.30}, {0.42, 0.50, 0.64})
   love.graphics.setColor(1, 1, 1)
   love.graphics.printf("< BACK", backBtn.x, backBtn.y + 11, backBtn.w, "center")
 love.graphics.setColor(1, 0.88, 0.35)
@@ -1098,10 +1137,8 @@ for i, item in ipairs(shopItems) do
     local r = shopCardRect(i)
     local owned = item.owned()
     local canAfford = meta.coins >= item.cost()
-    love.graphics.setColor(0.14, 0.17, 0.26)
-    love.graphics.rectangle("fill", r.x, r.y, r.w, r.h, 8, 8)
-    love.graphics.setColor(owned and {0.25, 0.95, 0.72} or (canAfford and {1, 0.85, 0.3} or {0.32, 0.36, 0.46}))
-    love.graphics.rectangle("line", r.x, r.y, r.w, r.h, 8, 8)
+    local edge = owned and {0.25, 0.95, 0.72} or (canAfford and {1, 0.85, 0.3} or {0.32, 0.36, 0.46})
+    drawPanel(r.x, r.y, r.w, r.h, {0.12, 0.14, 0.20}, edge)
 love.graphics.setColor(1, 1, 1)
     love.graphics.printf(item.name, r.x + 8, r.y + 18, r.w - 16, "center")
     love.graphics.setColor(0.76, 0.82, 0.92)
@@ -1110,6 +1147,7 @@ love.graphics.setColor(1, 1, 1)
     love.graphics.printf(owned and item.label() or (item.label() .. " - " .. item.cost() .. "c"), r.x + 8, r.y + 94, r.w - 16, "center")
   end
 end
+
 
 
 local function drawOverlays()
@@ -1125,10 +1163,7 @@ local function drawOverlays()
     love.graphics.printf("LEVEL UP! Pick one (click or 1-3)", 0, h / 2 - 125, w, "center")
     for i, c in ipairs(choices) do
       local r = cardBox(i)
-      love.graphics.setColor(0.15, 0.18, 0.28)
-      love.graphics.rectangle("fill", r.x, r.y, r.w, r.h, 8, 8)
-      love.graphics.setColor(0.25, 0.95, 0.72)
-      love.graphics.rectangle("line", r.x, r.y, r.w, r.h, 8, 8)
+      drawPanel(r.x, r.y, r.w, r.h, {0.12, 0.14, 0.20}, {0.25, 0.95, 0.72})
       love.graphics.setColor(1, 1, 1)
       love.graphics.printf("[" .. i .. "] " .. c.name, r.x + 10, r.y + 38, r.w - 20, "center")
       love.graphics.setColor(0.78, 0.85, 0.95)
@@ -1143,16 +1178,18 @@ local function drawOverlays()
     love.graphics.printf(("SCORE: %d (BEST %d)\nTIME: %ds (BEST %ds)\nWAVE: %d (BEST %d)\nCOINS EARNED: +%d (TOTAL %d)"):format(
       score, bestScore, math.floor(timer), bestTime, wave, bestWave, runCoins, meta.coins
       ), 0, 220, w, "center")
-love.graphics.setColor(0.25, 0.95, 0.72)
-    love.graphics.rectangle("fill", retryBtn.x, retryBtn.y, retryBtn.w, retryBtn.h, 8, 8)
+    drawPanel(retryBtn.x, retryBtn.y, retryBtn.w, retryBtn.h, {0.22, 0.85, 0.64}, {0.75, 1, 0.9})
     love.graphics.setColor(0.05, 0.08, 0.14)
     love.graphics.printf("PLAY AGAIN", retryBtn.x, retryBtn.y + 20, retryBtn.w, "center")
-love.graphics.setColor(0.20, 0.26, 0.38)
-    love.graphics.rectangle("fill", overShopBtn.x, overShopBtn.y, overShopBtn.w, overShopBtn.h, 8, 8)
+    
+    drawPanel(overShopBtn.x, overShopBtn.y, overShopBtn.w, overShopBtn.h, {0.18, 0.22, 0.30}, {1, 0.85, 0.32})
     love.graphics.setColor(1, 0.88, 0.35)
     love.graphics.printf("SHOP (" .. meta.coins .. "c)", overShopBtn.x, overShopBtn.y + 14, overShopBtn.w, "center")
+    
   end
 end
+
+
 
 function love.draw()
   drawWorld()
